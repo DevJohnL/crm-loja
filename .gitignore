@@ -1,0 +1,20 @@
+# Dependências
+node_modules/
+
+# Build
+dist/
+build/
+
+# Ambiente / segredos
+.env
+.env.*
+!.env.example
+
+# Data engineering (fora deste repositório — contém credenciais e banco local)
+data-engeneering/
+
+# Logs e temporários
+*.log
+logs/
+.DS_Store
+Thumbs.db

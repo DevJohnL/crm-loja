@@ -1,0 +1,176 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum PersonType {
+  FISICA
+  JURIDICA
+}
+
+enum PaymentMethod {
+  DINHEIRO
+  CARTAO_DEBITO
+  CARTAO_CREDITO
+  PIX
+}
+
+enum SaleStatus {
+  CONCLUIDA
+  CANCELADA
+}
+
+enum MovementType {
+  ENTRADA
+  SAIDA
+}
+
+enum CashSessionStatus {
+  ABERTO
+  FECHADO
+}
+
+enum CashMovementType {
+  ABERTURA
+  VENDA
+  ESTORNO
+  SANGRIA
+  SUPRIMENTO
+  FECHAMENTO
+}
+
+model Customer {
+  id         Int        @id @default(autoincrement())
+  name       String
+  personType PersonType @default(FISICA)
+  document   String?    @unique // CPF ou CNPJ (somente dígitos)
+  phone      String?
+  email      String?
+  zipCode    String?
+  street     String?
+  number     String?
+  complement String?
+  district   String?
+  city       String?
+  state      String?    @db.Char(2)
+  notes      String?    @db.Text
+  sales      Sale[]
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+}
+
+model Category {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  products  Product[]
+  createdAt DateTime  @default(now())
+}
+
+model Supplier {
+  id             Int             @id @default(autoincrement())
+  name           String
+  document       String?         @unique // CNPJ
+  phone          String?
+  email          String?
+  notes          String?         @db.Text
+  stockMovements StockMovement[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model Product {
+  id         Int             @id @default(autoincrement())
+  name       String
+  sku        String?         @unique
+  barcode    String?         @unique
+  categoryId Int?
+  category   Category?       @relation(fields: [categoryId], references: [id])
+  costPrice  Decimal         @default(0) @db.Decimal(10, 2)
+  salePrice  Decimal         @db.Decimal(10, 2)
+  quantity   Int             @default(0) // saldo atual (denormalizado)
+  minStock   Int             @default(0) // alerta de estoque mínimo
+  active     Boolean         @default(true)
+  saleItems  SaleItem[]
+  movements  StockMovement[]
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([name])
+}
+
+model Sale {
+  id            Int            @id @default(autoincrement())
+  customerId    Int?
+  customer      Customer?      @relation(fields: [customerId], references: [id])
+  cashSessionId Int?
+  cashSession   CashSession?   @relation(fields: [cashSessionId], references: [id])
+  status        SaleStatus     @default(CONCLUIDA)
+  paymentMethod PaymentMethod
+  subtotal      Decimal        @db.Decimal(10, 2)
+  discount      Decimal        @default(0) @db.Decimal(10, 2)
+  total         Decimal        @db.Decimal(10, 2)
+  items         SaleItem[]
+  cashMovements CashMovement[]
+  movements     StockMovement[]
+  createdAt     DateTime       @default(now())
+
+  @@index([createdAt])
+}
+
+model SaleItem {
+  id        Int     @id @default(autoincrement())
+  saleId    Int
+  sale      Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2) // preço no momento da venda (snapshot)
+  total     Decimal @db.Decimal(10, 2)
+}
+
+model StockMovement {
+  id         Int          @id @default(autoincrement())
+  productId  Int
+  product    Product      @relation(fields: [productId], references: [id])
+  type       MovementType
+  quantity   Int // sempre positivo; type define o sinal
+  unitCost   Decimal?     @db.Decimal(10, 2) // custo na entrada
+  supplierId Int?
+  supplier   Supplier?    @relation(fields: [supplierId], references: [id])
+  saleId     Int?
+  sale       Sale?        @relation(fields: [saleId], references: [id])
+  reason     String? // ajuste, perda, venda, estorno...
+  createdAt  DateTime     @default(now())
+
+  @@index([productId])
+  @@index([createdAt])
+}
+
+model CashSession {
+  id             Int               @id @default(autoincrement())
+  status         CashSessionStatus @default(ABERTO)
+  openingAmount  Decimal           @db.Decimal(10, 2)
+  closingAmount  Decimal?          @db.Decimal(10, 2) // contado no fechamento
+  expectedAmount Decimal?          @db.Decimal(10, 2) // calculado
+  difference     Decimal?          @db.Decimal(10, 2)
+  openedAt       DateTime          @default(now())
+  closedAt       DateTime?
+  movements      CashMovement[]
+  sales          Sale[]
+}
+
+model CashMovement {
+  id            Int              @id @default(autoincrement())
+  cashSessionId Int
+  cashSession   CashSession      @relation(fields: [cashSessionId], references: [id])
+  type          CashMovementType
+  amount        Decimal          @db.Decimal(10, 2)
+  description   String?
+  saleId        Int?
+  sale          Sale?            @relation(fields: [saleId], references: [id])
+  createdAt     DateTime         @default(now())
+}
